@@ -1,8 +1,9 @@
 crewai
 crewai-tools
 crewai[google-genai]
+groq
+litellm
 ddgs
 wikipedia
-duckduckgo-search
 python-dotenv
 streamlit
