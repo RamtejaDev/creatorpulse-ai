@@ -1,7 +1,6 @@
 import streamlit as st
 import os
 import json
-import re
 import wikipedia
 import gspread
 from dotenv import load_dotenv
@@ -53,40 +52,31 @@ def update_user_usage(sheet, row_idx, new_credits, topic):
     sheet.update_cell(row_idx, 4, topic)
 
 # ==========================================
-# Email Login Screen (Gatekeeper)
+# One-Click Google Sign-In Gatekeeper
 # ==========================================
 sheet = get_google_sheet()
 
-if "user_email" not in st.session_state:
-    st.session_state.user_email = None
-
-if not st.session_state.user_email:
+if not st.user.is_logged_in:
     st.title("🎬 CreatorPulse AI - Viral Script Factory")
     st.subheader("తెలుగు & ఇంగ్లీష్ క్రియేటర్ల కోసం AI కంటెంట్ ఫ్యాక్టరీ")
-    st.write("ప్రారంభించడానికి మీ Email ID ఎంటర్ చేయండి (**2 ఉచిత వీడియో కిట్స్** పొందండి):")
+    st.write("నిజమైన క్రియేటర్ల కోసం **2 ఉచిత వీడియో కిట్స్** సిద్ధంగా ఉన్నాయి. కొనసాగించడానికి మీ Google అకౌంట్‌తో లాగిన్ అవ్వండి:")
     
-    col_login, _ = st.columns([2, 2])
-    with col_login:
-        email_input = st.text_input("మీ Email ID:", placeholder="example@gmail.com")
-        if st.button("🚀 Start Creating for Free", type="primary", use_container_width=True):
-            if re.match(r"[^@]+@[^@]+\.[^@]+", email_input.strip()):
-                st.session_state.user_email = email_input.strip().lower()
-                st.rerun()
-            else:
-                st.error("⚠️ దయచేసి సరైన Email ID ఎంటర్ చేయండి.")
+    st.button("🔐 Sign in with Google", on_click=st.login, args=["google"], type="primary")
     st.stop()
 
-user_data = get_or_create_user(sheet, st.session_state.user_email)
+# Google ద్వారా లాగిన్ అయిన యూజర్ యొక్క అసలు Email & Name తీసుకోవడం
+verified_email = st.user.email
+user_name = getattr(st.user, "name", verified_email)
+user_data = get_or_create_user(sheet, verified_email)
 
 # ==========================================
 # సైడ్‌బార్ (Controls & Monetization)
 # ==========================================
 with st.sidebar:
     st.title("🎬 CreatorPulse AI")
-    st.caption(f"👤 Logged in: **{user_data['email']}**")
-    if st.button("Logout"):
-        st.session_state.user_email = None
-        st.rerun()
+    st.caption(f"👤 **{user_name}**")
+    st.caption(f"📧 {verified_email}")
+    st.button("Logout", on_click=st.logout)
     st.divider()
 
     platform = st.selectbox("ప్లాట్‌ఫారమ్ (Platform):", ["Instagram Reels / YouTube Shorts (60s)", "YouTube Long Video (5-8 Mins)"])
