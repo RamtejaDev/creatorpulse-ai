@@ -1,0 +1,8 @@
+crewai
+crewai-tools
+crewai[google-genai]
+ddgs
+wikipedia
+duckduckgo-search
+python-dotenv
+streamlit
