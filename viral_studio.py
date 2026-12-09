@@ -1,12 +1,16 @@
 import streamlit as st
 import os
+import json
+import re
 import wikipedia
+import gspread
+from google.oauth2.service_account import Credentials
 from dotenv import load_dotenv
 from crewai import Agent, Task, Crew, Process, LLM
 from crewai.tools import tool
 from ddgs import DDGS
 
-# 1. పేజీ కాన్ఫిగరేషన్ (SaaS Branding)
+# 1. పేజీ కాన్ఫిగరేషన్
 st.set_page_config(
     page_title="CreatorPulse AI - Viral Script Factory",
     page_icon="🎬",
@@ -14,18 +18,81 @@ st.set_page_config(
 )
 load_dotenv()
 
-# 2. ఫ్రీ ట్రయల్ & ప్రో యాక్సెస్ లాజిక్ (SaaS Monetization System)
-if "free_uses" not in st.session_state:
-    st.session_state.free_uses = 2  # ప్రతి యూజర్‌కు 2 ఉచిత క్రెడిట్స్
-if "is_pro" not in st.session_state:
-    st.session_state.is_pro = False
+# ==========================================
+# Google Sheets డేటాబేస్ కనెక్షన్ (Backend DB)
+# ==========================================
+@st.cache_resource
+def get_google_sheet():
+    try:
+        scopes = [
+            "https://googleapis.com",
+            "https://googleapis.com"
+        ]
+        service_account_info = json.loads(st.secrets["GCP_SERVICE_ACCOUNT"])
+        creds = Credentials.from_service_account_info(service_account_info, scopes=scopes)
+        client = gspread.authorize(creds)
+        sheet = client.open("CreatorPulse_Users").sheet1
+        return sheet
+    except Exception as e:
+        st.error(f"Database Connection Error: {e}")
+        return None
+
+def get_or_create_user(sheet, email):
+    """యూజర్ ఇమెయిల్ చెక్ చేసి, లేకపోతే కొత్తగా 2 క్రెడిట్స్‌తో రిజిస్టర్ చేస్తుంది."""
+    email = email.strip().lower()
+    records = sheet.get_all_records()
+    for idx, row in enumerate(records, start=2):
+        if str(row.get("email", "")).strip().lower() == email:
+            return {
+                "row": idx,
+                "email": email,
+                "credits": int(row.get("credits", 0)),
+                "is_pro": str(row.get("is_pro", "NO")).strip().upper() == "YES"
+            }
+    sheet.append_row([email, 2, "NO", ""])
+    new_row_idx = len(records) + 2
+    return {"row": new_row_idx, "email": email, "credits": 2, "is_pro": False}
+
+def update_user_usage(sheet, row_idx, new_credits, topic):
+    """యూజర్ వాడిన తర్వాత Google Sheet లో క్రెడిట్స్ మరియు లాస్ట్ టాపిక్ అప్‌డేట్ చేస్తుంది."""
+    sheet.update_cell(row_idx, 2, new_credits)
+    sheet.update_cell(row_idx, 4, topic)
+
+# ==========================================
+# Email Login Screen (Gatekeeper)
+# ==========================================
+sheet = get_google_sheet()
+
+if "user_email" not in st.session_state:
+    st.session_state.user_email = None
+
+if not st.session_state.user_email:
+    st.title("🎬 CreatorPulse AI - Viral Script Factory")
+    st.subheader("తెలుగు & ఇంగ్లీష్ క్రియేటర్ల కోసం AI కంటెంట్ ఫ్యాక్టరీ")
+    st.write("ప్రారంభించడానికి మీ Email ID ఎంటర్ చేయండి (**2 ఉచిత వీడియో కిట్స్** పొందండి):")
+    
+    col_login, _ = st.columns([2, 2])
+    with col_login:
+        email_input = st.text_input("మీ Email ID:", placeholder="example@gmail.com")
+        if st.button("🚀 Start Creating for Free", type="primary", use_container_width=True):
+            if re.match(r"[^@]+@[^@]+\.[^@]+", email_input.strip()):
+                st.session_state.user_email = email_input.strip().lower()
+                st.rerun()
+            else:
+                st.error("⚠️ దయచేసి సరైన Email ID ఎంటర్ చేయండి.")
+    st.stop()
+
+user_data = get_or_create_user(sheet, st.session_state.user_email)
 
 # ==========================================
 # సైడ్‌బార్ (Controls & Monetization)
 # ==========================================
 with st.sidebar:
     st.title("🎬 CreatorPulse AI")
-    st.caption("తెలుగు & ఇంగ్లీష్ క్రియేటర్ల కోసం AI కంటెంట్ ఫ్యాక్టరీ")
+    st.caption(f"👤 Logged in: **{user_data['email']}**")
+    if st.button("Logout", size="small"):
+        st.session_state.user_email = None
+        st.rerun()
     st.divider()
 
     platform = st.selectbox("ప్లాట్‌ఫారమ్ (Platform):", ["Instagram Reels / YouTube Shorts (60s)", "YouTube Long Video (5-8 Mins)"])
@@ -33,22 +100,16 @@ with st.sidebar:
     tone = st.selectbox("వీడియో శైలి (Tone):", ["Energetic & Viral", "Educational & Clear", "Storytelling & Emotional", "Funny & Engaging"])
     
     st.divider()
-    # క్రెడిట్స్ & అప్‌గ్రేడ్ బాక్స్
-    if st.session_state.is_pro:
+    if user_data["is_pro"]:
         st.success("🌟 PRO PLAN ACTIVE (Unlimited Access)")
     else:
-        st.info(f"🎁 మిగిలిన ఉచిత క్రెడిట్స్: **{st.session_state.free_uses} / 2**")
+        st.info(f"🎁 మిగిలిన ఉచిత క్రెడిట్స్: **{user_data['credits']} / 2**")
         with st.expander("💎 Upgrade to PRO (₹299/Month)"):
             st.write("అన్‌లిమిటెడ్ వైరల్ స్క్రిప్ట్స్ & థంబ్‌నెయిల్ ఐడియాల కోసం:")
-            # ఇక్కడ భవిష్యత్తులో మీ అసలు Razorpay లింక్ పెట్టవచ్చు
             st.markdown("[👉 Pay ₹299 via UPI / Razorpay](https://razorpay.com)")
-            pro_code = st.text_input("పేమెంట్ తర్వాత వచ్చిన Access Code ఎంటర్ చేయండి:", type="password")
-            if st.button("Activate PRO"):
-                if pro_code == "PRO2026":  # డెమో సీక్రెట్ కోడ్
-                    st.session_state.is_pro = True
-                    st.rerun()
-                else:
-                    st.error("తప్పు కోడ్! దయచేసి సరిచూసుకోండి.")
+            st.caption("పేమెంట్ పూర్తయ్యాక మీ ఇమెయిల్‌కు 5 నిమిషాల్లో PRO యాక్సెస్ యాక్టివేట్ అవుతుంది.")
+            if st.button("🔄 Refresh PRO Status"):
+                st.rerun()
 
 # ==========================================
 # మెయిన్ డ్యాష్‌బోర్డ్
@@ -70,15 +131,16 @@ generate_btn = st.button("🔥 Generate Viral Video Kit", type="primary", use_co
 if generate_btn:
     if not video_topic:
         st.warning("⚠️ దయచేసి ముందుగా మీ వీడియో టాపిక్ ఎంటర్ చేయండి!")
-    elif not st.session_state.is_pro and st.session_state.free_uses <= 0:
+    elif not user_data["is_pro"] and user_data["credits"] <= 0:
         st.error("🔒 మీ 2 ఉచిత క్రెడిట్స్ పూర్తయ్యాయి! కొనసాగించడానికి ఎడమ వైపు ఉన్న 'Upgrade to PRO' క్లిక్ చేయండి.")
     else:
-        # క్రెడిట్ తగ్గించడం
-        if not st.session_state.is_pro:
-            st.session_state.free_uses -= 1
+        if not user_data["is_pro"]:
+            new_credits = max(0, user_data["credits"] - 1)
+            update_user_usage(sheet, user_data["row"], new_credits, video_topic)
+        else:
+            update_user_usage(sheet, user_data["row"], user_data["credits"], video_topic)
 
         with st.status("🤖 4 AI Agents మీ వైరల్ వీడియో కిట్ తయారు చేస్తున్నాయి...", expanded=True) as status:
-            # Hybrid LLMs
             groq_llm = LLM(model="groq/openai/gpt-oss-120b", api_key=os.getenv("GROQ_API_KEY"))
             gemini_llm = LLM(model="gemini/gemini-3.5-flash-lite", api_key=os.getenv("GEMINI_API_KEY"))
 
@@ -92,7 +154,6 @@ if generate_btn:
                 try: return wikipedia.summary(query, sentences=3)
                 except Exception: return "Focus on high-retention hooks and practical value."
 
-            # 4 ప్రత్యేక ఏజెంట్లు
             st.write("🔍 **Agent 1 (Trend Researcher):** వైరల్ యాంగిల్స్ వెతుకుతోంది...")
             researcher = Agent(
                 role="Viral Trend Researcher",
@@ -125,7 +186,6 @@ if generate_btn:
                 llm=gemini_llm
             )
 
-            # పనులు (Tasks)
             t1 = Task(
                 description=f"'{video_topic}' పై {target_audience} కోసం 3 ఆసక్తికరమైన పాయింట్లు రీసెర్చ్ చెయ్యి.",
                 expected_output="3 ముఖ్యమైన రీసెర్చ్ పాయింట్లు.",
@@ -159,6 +219,7 @@ if generate_btn:
                 process=Process.sequential
             )
             crew.kickoff()
+
             status.update(label="✅ మీ వైరల్ వీడియో కిట్ సిద్ధమైంది!", state="complete", expanded=False)
 
         # ఫలితాలను ప్రొఫెషనల్ ట్యాబ్స్‌లో చూపించడం
