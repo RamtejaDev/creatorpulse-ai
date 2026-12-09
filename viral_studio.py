@@ -4,7 +4,6 @@ import json
 import re
 import wikipedia
 import gspread
-from google.oauth2.service_account import Credentials
 from dotenv import load_dotenv
 from crewai import Agent, Task, Crew, Process, LLM
 from crewai.tools import tool
@@ -24,16 +23,13 @@ load_dotenv()
 @st.cache_resource
 def get_google_sheet():
     try:
-        # Streamlit Secrets నుండి JSON కీ చదవడం
         service_account_info = json.loads(st.secrets["GCP_SERVICE_ACCOUNT"])
-        # gspread 6.0+ అధికారిక పద్ధతి (ఇది access_token ఎర్రర్ రాకుండా చూస్తుంది)
         client = gspread.service_account_from_dict(service_account_info)
         sheet = client.open("CreatorPulse_Users").sheet1
         return sheet
     except Exception as e:
         st.error(f"Database Connection Error: {e}")
         return None
-
 
 def get_or_create_user(sheet, email):
     """యూజర్ ఇమెయిల్ చెక్ చేసి, లేకపోతే కొత్తగా 2 క్రెడిట్స్‌తో రిజిస్టర్ చేస్తుంది."""
@@ -88,7 +84,7 @@ user_data = get_or_create_user(sheet, st.session_state.user_email)
 with st.sidebar:
     st.title("🎬 CreatorPulse AI")
     st.caption(f"👤 Logged in: **{user_data['email']}**")
-    if st.button("Logout", size="small"):
+    if st.button("Logout"):
         st.session_state.user_email = None
         st.rerun()
     st.divider()
@@ -217,16 +213,14 @@ if generate_btn:
                 process=Process.sequential
             )
             crew.kickoff()
-
             status.update(label="✅ మీ వైరల్ వీడియో కిట్ సిద్ధమైంది!", state="complete", expanded=False)
 
-        # ఫలితాలను ప్రొఫెషనల్ ట్యాబ్స్‌లో చూపించడం
         st.divider()
         tab1, tab2, tab3 = st.tabs(["📜 Viral Script", "🎨 Thumbnail Ideas", "📈 Titles & SEO"])
 
         with tab1:
             st.subheader("🎬 మీ వీడియో స్క్రిప్ట్")
-            st.markdown(t2.output.raw)
+                    st.markdown(t2.output.raw)
 
         with tab2:
             st.subheader("🖼️ 3 High-CTR థంబ్‌నెయిల్ ఐడియాలు")
@@ -236,7 +230,6 @@ if generate_btn:
             st.subheader("🚀 వైరల్ టైటిల్స్ & హ్యాష్‌ట్యాగ్స్")
             st.markdown(t4.output.raw)
 
-        # మొత్తం కిట్ ఒకే ఫైల్‌గా డౌన్‌లోడ్
         full_kit = f"# VIRAL VIDEO KIT: {video_topic}\n\n## 1. SCRIPT\n{t2.output.raw}\n\n## 2. THUMBNAILS\n{t3.output.raw}\n\n## 3. SEO & TITLES\n{t4.output.raw}"
         st.download_button(
             label="📥 Download Complete Creator Kit (.md)",
