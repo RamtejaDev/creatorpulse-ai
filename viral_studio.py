@@ -220,7 +220,7 @@ if generate_btn:
 
         with tab1:
             st.subheader("🎬 మీ వీడియో స్క్రిప్ట్")
-                    st.markdown(t2.output.raw)
+            st.markdown(t2.output.raw)
 
         with tab2:
             st.subheader("🖼️ 3 High-CTR థంబ్‌నెయిల్ ఐడియాలు")
