@@ -24,18 +24,16 @@ load_dotenv()
 @st.cache_resource
 def get_google_sheet():
     try:
-        scopes = [
-            "https://googleapis.com",
-            "https://googleapis.com"
-        ]
+        # Streamlit Secrets నుండి JSON కీ చదవడం
         service_account_info = json.loads(st.secrets["GCP_SERVICE_ACCOUNT"])
-        creds = Credentials.from_service_account_info(service_account_info, scopes=scopes)
-        client = gspread.authorize(creds)
+        # gspread 6.0+ అధికారిక పద్ధతి (ఇది access_token ఎర్రర్ రాకుండా చూస్తుంది)
+        client = gspread.service_account_from_dict(service_account_info)
         sheet = client.open("CreatorPulse_Users").sheet1
         return sheet
     except Exception as e:
         st.error(f"Database Connection Error: {e}")
         return None
+
 
 def get_or_create_user(sheet, email):
     """యూజర్ ఇమెయిల్ చెక్ చేసి, లేకపోతే కొత్తగా 2 క్రెడిట్స్‌తో రిజిస్టర్ చేస్తుంది."""
